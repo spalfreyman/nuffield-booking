@@ -70,3 +70,6 @@ input.t.err, select.t.err { border-color:var(--red); }
 .site-foot { border-top: 1px solid var(--line); padding: 18px 0 28px; margin-top: 40px; }
 /* the booking journey has a fixed summary bar; keep the footer reachable above it */
 .flow ~ .site-foot, body > .site-foot { position: relative; z-index: 1; }
+
+.choice.selected { background:#f2faf6; box-shadow:0 0 0 3px var(--brand); }
+.flow-head a { color: var(--brand); }

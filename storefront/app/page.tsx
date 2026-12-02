@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import PrefillToggle from '@/components/PrefillToggle';
+import AccountMenu from '@/components/AccountMenu';
 export default function Home() {
   return (
     <main>
-      <header className="site"><div className="wrap"><span className="logo">Nuffield Health</span><span className="muted">Demo booking system</span></div></header>
+      <header className="site"><div className="wrap"><span className="logo">Nuffield Health</span><span style={{ display: 'flex', gap: 20, alignItems: 'center' }}><span className="muted">Demo booking system</span><AccountMenu /></span></div></header>
       <section className="hero"><div className="wrap">
         <div className="hero-card">
           <h1>Health assessments</h1>
