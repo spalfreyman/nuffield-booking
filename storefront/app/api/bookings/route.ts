@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { getProfile } from '@/lib/customers';
+import { CUSTOMER_COOKIE, readSession } from '@/lib/session';
 import { confirmBooking, getBooking } from '@/lib/calendar';
 import { getLocation, getProduct, ready } from '@/lib/catalogue';
-import { createOrder, ordersEnabled } from '@/lib/orders';
+import { createOrder, groupFor, ordersEnabled } from '@/lib/orders';
 import type { Audience } from '@/lib/types';
 import { relevantFunding } from '@/lib/funding';
 export const dynamic = 'force-dynamic';
@@ -26,7 +29,12 @@ export async function POST(req: Request) {
   if (ordersEnabled()) {
     try {
       const endsAt = new Date(new Date(b.startsAt).getTime() + product.durationMins * 60000).toISOString();
-      order = await createOrder(res.booking, endsAt, loc.type === 'remote' ? 'remote' : 'in-person', typeof b.cartId === 'string' ? b.cartId : undefined);
+      // Link the order to the signed-in customer, but only when their customer group is the one this booking is priced under
+      // (a commercetools cart takes its group from the customer, so any other group would change the price).
+      let customerId: string | undefined;
+      const sid = await readSession((await cookies()).get(CUSTOMER_COOKIE)?.value);
+      if (sid) { const prof = await getProfile(sid).catch(() => null); if (prof && prof.groupKey === groupFor(audience)) customerId = prof.id; }
+      order = await createOrder(res.booking, endsAt, loc.type === 'remote' ? 'remote' : 'in-person', typeof b.cartId === 'string' ? b.cartId : undefined, customerId);
       res.booking.orderId = order.orderId;
     } catch (e) {
       // The slot is already confirmed in the calendar; surface the problem instead of losing the booking.

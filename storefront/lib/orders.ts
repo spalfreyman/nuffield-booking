@@ -10,6 +10,9 @@ import { getLocation, getProduct } from './catalogue';
 const GROUP: Record<Audience, string | null> = { public: null, insurance: 'cg-insurance', gym: 'cg-gym-member', business: 'cg-business' };
 const nonEmpty = (o: Record<string, string | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
 
+/** The customer group a booking for this customer type is priced under. */
+export const groupFor = (a: Audience) => GROUP[a] ?? undefined;
+
 export const ordersEnabled = () => ctConfigured() && process.env.NH_CT_ORDERS !== 'false';
 
 export interface CartBits { startsAt: string; endsAt: string; locationKey: string; sku: string; format: 'in-person' | 'remote' }
@@ -42,7 +45,8 @@ export async function createShareCart(input: { locationKey: string; sku: string;
   return cart as { id: string; version: number };
 }
 
-export async function createOrder(b: Booking, endsAt: string, format: 'in-person' | 'remote', cartId?: string) {
+/** `customerId` links a new cart to a signed-in customer whose group is the booking's group. A cart reused from a booking link keeps its own group, so it is not linked. */
+export async function createOrder(b: Booking, endsAt: string, format: 'in-person' | 'remote', cartId?: string, customerId?: string) {
   const p = b.patient;
   // Only details that apply to the customer type are stored (a self-pay order must not carry policy or company data).
   const fu = relevantFunding(b.audience, b.funding);
@@ -81,7 +85,8 @@ export async function createOrder(b: Booking, endsAt: string, format: 'in-person
 
   const cart = await ct('POST', '/carts', {
     currency: 'GBP', country: 'GB', taxMode: 'Disabled', customerEmail: p.email,
-    ...(GROUP[b.audience] ? { customerGroup: { typeId: 'customer-group', key: GROUP[b.audience] } } : {}),
+    // commercetools takes the customer group from the customer and refuses a draft that sets both
+    ...(customerId ? { customerId } : GROUP[b.audience] ? { customerGroup: { typeId: 'customer-group', key: GROUP[b.audience] } } : {}),
     billingAddress: address, shippingAddress: address,
     custom: { type: { typeId: 'type', key: 'nh-booking-cart' }, fields: customFields },
     lineItems: [{

@@ -67,3 +67,25 @@ export interface GeoResult {
 
 export const gbp = (pence: number | null) =>
   pence == null ? '' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100);
+
+/** A signed-in customer, as the booking flow needs it. The customer type (`audience`) comes from their commercetools customer group. */
+export interface Profile {
+  id: string;
+  name: string;
+  first: string;
+  last: string;
+  title: string;
+  email: string;
+  dob: string; // DD/MM/YYYY
+  sex: string;
+  phone: string;
+  postcode: string;
+  address: string;
+  audience: Audience;
+  /** commercetools customer group key, or undefined for self-pay */
+  groupKey?: string;
+  insurer?: string;
+  policy?: string;
+  membership?: string;
+  company?: string;
+}

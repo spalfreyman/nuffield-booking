@@ -4,7 +4,8 @@ import { useSearchParams } from 'next/navigation';
 import { AUDIENCES, gbp } from '@/lib/types';
 import { SAMPLE, pf } from '@/lib/prefill';
 import { relevantFunding } from '@/lib/funding';
-import type { Audience, Clinic, Family, Format, GeoResult, Location, Product, Slot } from '@/lib/types';
+import type { Audience, Clinic, Family, Format, GeoResult, Location, Product, Profile, Slot } from '@/lib/types';
+import AccountMenu from '@/components/AccountMenu';
 
 type Phase = 'audience' | 'family' | 'format' | 'product' | 'lead' | 'location' | 'date' | 'appointment' | 'details' | 'confirm';
 const STEP: Record<Phase, number> = { audience: 0, family: 1, format: 1, product: 1, lead: 1, location: 2, date: 3, appointment: 4, details: 5, confirm: 6 };
@@ -49,8 +50,18 @@ export default function BookingFlow() {
   const [hold, setHold] = useState<Hold | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  // signed-in customer: their profile pre-selects the customer type and fills in their details
+  const [profile, setProfile] = useState<Profile | null>(null);
+  useEffect(() => {
+    fetch('/api/me').then((r) => r.json()).then((j: { profile: Profile | null }) => {
+      if (!j.profile) return;
+      setProfile(j.profile);
+      if (!linkCartRef.current) setAudience(j.profile.audience);
+    }).catch(() => {});
+  }, []);
   // booking link (/book?cart=...): selection comes from a commercetools cart created in Merchant Center
   const linkCart = qs.get('cart');
+  const linkCartRef = useRef(linkCart);
   const [cartId, setCartId] = useState<string | null>(null);
   const [cartStart, setCartStart] = useState<string | null>(null);
   const [linkState, setLinkState] = useState<'idle' | 'loading' | 'error'>(linkCart ? 'loading' : 'idle');
@@ -105,7 +116,7 @@ export default function BookingFlow() {
   );
   return (
     <div>
-      <div className="flow-head"><span className="logo">Nuffield Health</span><a href="#help">Help and support</a></div>
+      <div className="flow-head"><span className="logo">Nuffield Health</span><span style={{ display: 'flex', gap: 20, alignItems: 'center' }}><AccountMenu /><a href="#help">Help and support</a></span></div>
       {phase !== 'audience' && (
         <>
           <div className="stepper">{STEPS.map((s, i) => <span key={s} className={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{s}</span>)}</div>
@@ -116,7 +127,7 @@ export default function BookingFlow() {
         {phase !== 'audience' && phase !== 'confirm' && <button className="back" onClick={back}>‹ Back</button>}
         {flash && <div className="warn" style={{ marginBottom: 16 }}>{flash}</div>}
 
-        {phase === 'audience' && <AudienceStep onPick={(a) => { setAudience(a); go('family'); }} />}
+        {phase === 'audience' && <AudienceStep suggested={profile?.audience ?? null} profile={profile} onPick={(a) => { setAudience(a); go('family'); }} />}
         {phase === 'family' && <FamilyStep preFamily={preFamily} onPick={(f) => { setFamily(f); setProduct(null); if (REMOTE_FAMILIES.has(f.key)) go('format'); else { setFormat('in-person'); go('product'); } }} />}
         {phase === 'format' && <FormatStep onPick={(f) => { setFormat(f); go('product'); }} />}
         {phase === 'product' && family && <ProductStep family={family} format={format} audience={audience} onPick={(p) => { setProduct(p); go('lead'); }} />}
@@ -136,7 +147,7 @@ export default function BookingFlow() {
             }} />
         )}
         {phase === 'details' && product && clinic && slot && hold && family && (
-          <DetailsStep cartId={cartId} product={product} family={family} audience={audience} format={format} clinic={clinic} slot={slot} hold={hold}
+          <DetailsStep profile={profile} cartId={cartId} product={product} family={family} audience={audience} format={format} clinic={clinic} slot={slot} hold={hold}
             onExpired={() => { setFlash('Your held appointment expired. Please choose a time again.'); setHold(null); setStack((s) => s.slice(0, -1)); setPhase('appointment'); }}
             onDone={(r) => { setResult(r); setStack([]); setPhase('confirm'); window.scrollTo(0, 0); }} />
         )}
@@ -147,13 +158,19 @@ export default function BookingFlow() {
 }
 
 /* ---------- step 0 ---------- */
-function AudienceStep({ onPick }: { onPick: (a: Audience) => void }) {
+function AudienceStep({ onPick, suggested, profile }: { onPick: (a: Audience) => void; suggested: Audience | null; profile: Profile | null }) {
+  const sug = AUDIENCES.find((a) => a.key === suggested);
   return (
     <div className="narrow">
       <h1 className="title">Choose your customer type</h1>
+      {profile && sug && <div className="infobox">Signed in as <b>{profile.name}</b>. We have selected <b>{sug.title}</b> from your profile. You can choose a different type below.</div>}
+      {!profile && <p className="muted" style={{ marginTop: -16 }}>Have an account? <a href="/login?next=/book">Sign in</a> and we will select your customer type for you.</p>}
       {AUDIENCES.map((a) => (
-        <button key={a.key} className="choice" onClick={() => onPick(a.key)}><b>{a.title}</b><span>{a.blurb}</span></button>
+        <button key={a.key} className={`choice${a.key === suggested ? ' selected' : ''}`} aria-pressed={a.key === suggested} onClick={() => onPick(a.key)}>
+          <b>{a.title}{a.key === suggested && <span className="badge Popular" style={{ marginLeft: 10, fontSize: 12 }}>From your profile</span>}</b><span>{a.blurb}</span>
+        </button>
       ))}
+      {sug && <button className="btn primary block" style={{ marginTop: 8 }} onClick={() => onPick(sug.key)}>Continue as {sug.title.toLowerCase()} ›</button>}
     </div>
   );
 }
@@ -390,7 +407,8 @@ function useCountdown(expiresAt: string, onExpired: () => void) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function DetailsStep({ cartId, product, family, audience, format, clinic, slot, hold, onExpired, onDone }: {
+function DetailsStep({ profile, cartId, product, family, audience, format, clinic, slot, hold, onExpired, onDone }: {
+  profile: Profile | null;
   cartId: string | null;
   product: Product; family: Family; audience: Audience; format: Format; clinic: Clinic; slot: Slot; hold: Hold; onExpired: () => void; onDone: (r: Result) => void;
 }) {
@@ -401,11 +419,15 @@ function DetailsStep({ cartId, product, family, audience, format, clinic, slot, 
       .then((r) => { const p = r.products.find((x) => x.sku === product.sku); if (p) setPriced({ ...p, priceFrom: false }); });
   }, [product, format, audience, clinic.pricingRegion]);
 
-  const [f, setF] = useState<Record<string, string>>(() => pf({ title: SAMPLE.title, first: SAMPLE.first, last: SAMPLE.last, dob: SAMPLE.dob, sex: SAMPLE.sex, postcode: SAMPLE.postcode, address: SAMPLE.address, email: SAMPLE.email, email2: SAMPLE.email, phone: SAMPLE.phone, manual: '' }, { title: '', first: '', last: '', dob: '', sex: '', postcode: '', address: '', email: '', email2: '', phone: '', manual: '' }));
-  const [fund, setFund] = useState<Record<string, string>>(() => pf({ insurer: SAMPLE.insurer, policy: SAMPLE.policy, authCode: SAMPLE.authCode, membership: SAMPLE.membership, company: SAMPLE.company }, { insurer: '', policy: '', authCode: '', membership: '', company: '' }));
+  const [f, setF] = useState<Record<string, string>>(() => profile
+    ? { title: profile.title, first: profile.first, last: profile.last, dob: profile.dob, sex: profile.sex, postcode: profile.postcode, address: profile.address, email: profile.email, email2: profile.email, phone: profile.phone, manual: '' }
+    : pf({ title: SAMPLE.title, first: SAMPLE.first, last: SAMPLE.last, dob: SAMPLE.dob, sex: SAMPLE.sex, postcode: SAMPLE.postcode, address: SAMPLE.address, email: SAMPLE.email, email2: SAMPLE.email, phone: SAMPLE.phone, manual: '' }, { title: '', first: '', last: '', dob: '', sex: '', postcode: '', address: '', email: '', email2: '', phone: '', manual: '' }));
+  const [fund, setFund] = useState<Record<string, string>>(() => profile && profile.audience === audience
+    ? { insurer: profile.insurer ?? '', policy: profile.policy ?? '', authCode: '', membership: profile.membership ?? '', company: profile.company ?? '' }
+    : pf({ insurer: SAMPLE.insurer, policy: SAMPLE.policy, authCode: SAMPLE.authCode, membership: SAMPLE.membership, company: SAMPLE.company }, { insurer: '', policy: '', authCode: '', membership: '', company: '' }));
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [personalDone, setPersonalDone] = useState(false);
-  const [addrOpts, setAddrOpts] = useState<string[]>(() => pf([1, 2, 3, 4].map((n) => `${n} Sample Street, ${SAMPLE.postcode}`), []));
+  const [addrOpts, setAddrOpts] = useState<string[]>(() => (profile?.address ? [profile.address] : pf([1, 2, 3, 4].map((n) => `${n} Sample Street, ${SAMPLE.postcode}`), [])));
   const [manual, setManual] = useState(false);
   const [card, setCard] = useState(() => pf({ ...SAMPLE.card }, { name: '', number: '', expiry: '', cvc: '' }));
   const [token, setToken] = useState<string | null>(null);
