@@ -66,10 +66,8 @@ input.t.err, select.t.err { border-color:var(--red); }
 .fine { font-size:13px; color:#44505a; margin-top:14px; }
 .tag { font-size:12px; background:#fff3cd; border:1px solid #f0d98a; padding:2px 8px; border-radius:4px; }
 .ok { background:#e6f6ec; border:1px solid #9ad7b0; border-radius:10px; padding:24px; }
-
-.site-foot { border-top: 1px solid var(--line); padding: 18px 0 28px; margin-top: 40px; }
-/* the booking journey has a fixed summary bar; keep the footer reachable above it */
-.flow ~ .site-foot, body > .site-foot { position: relative; z-index: 1; }
-
+/* keep-warm: a tiny grey corner box, out of the way of the journey */
+.kw { position: fixed; left: 8px; bottom: 8px; z-index: 30; font: 11px/1.2 system-ui, sans-serif; color: #777; background: #f1f1f1; border: 1px solid #e2e2e2; border-radius: 4px; padding: 3px 7px; opacity: .7; cursor: pointer; }
+.kw:hover, .kw:focus-visible { opacity: 1; color: #444; }
 .choice.selected { background:#f2faf6; box-shadow:0 0 0 3px var(--brand); }
 .flow-head a { color: var(--brand); }

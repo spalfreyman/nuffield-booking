@@ -52,12 +52,19 @@ export default function BookingFlow() {
   const [flash, setFlash] = useState<string | null>(null);
   // signed-in customer: their profile pre-selects the customer type and fills in their details
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   useEffect(() => {
     fetch('/api/me').then((r) => r.json()).then((j: { profile: Profile | null }) => {
-      if (!j.profile) return;
-      setProfile(j.profile);
-      if (!linkCartRef.current) setAudience(j.profile.audience);
-    }).catch(() => {});
+      const p = j.profile;
+      if (p) {
+        setProfile(p);
+        if (!linkCartRef.current) {
+          setAudience(p.audience);
+          // one customer type: no choice to make, go straight to the appointment type
+          if (p.audiences.length === 1) setPhase((cur) => (cur === 'audience' ? 'family' : cur));
+        }
+      }
+    }).catch(() => {}).finally(() => setAuthChecked(true));
   }, []);
   // booking link (/book?cart=...): selection comes from a commercetools cart created in Merchant Center
   const linkCart = qs.get('cart');
@@ -124,10 +131,11 @@ export default function BookingFlow() {
         </>
       )}
       <div className="flow">
-        {phase !== 'audience' && phase !== 'confirm' && <button className="back" onClick={back}>‹ Back</button>}
+        {phase !== 'audience' && phase !== 'confirm' && stack.length > 0 && <button className="back" onClick={back}>‹ Back</button>}
         {flash && <div className="warn" style={{ marginBottom: 16 }}>{flash}</div>}
 
-        {phase === 'audience' && <AudienceStep suggested={profile?.audience ?? null} profile={profile} onPick={(a) => { setAudience(a); go('family'); }} />}
+        {phase === 'audience' && !authChecked && <p className="muted" style={{ textAlign: 'center' }}>Loading…</p>}
+        {phase === 'audience' && authChecked && <AudienceStep profile={profile} onPick={(a) => { setAudience(a); go('family'); }} />}
         {phase === 'family' && <FamilyStep preFamily={preFamily} onPick={(f) => { setFamily(f); setProduct(null); if (REMOTE_FAMILIES.has(f.key)) go('format'); else { setFormat('in-person'); go('product'); } }} />}
         {phase === 'format' && <FormatStep onPick={(f) => { setFormat(f); go('product'); }} />}
         {phase === 'product' && family && <ProductStep family={family} format={format} audience={audience} onPick={(p) => { setProduct(p); go('lead'); }} />}
@@ -158,19 +166,17 @@ export default function BookingFlow() {
 }
 
 /* ---------- step 0 ---------- */
-function AudienceStep({ onPick, suggested, profile }: { onPick: (a: Audience) => void; suggested: Audience | null; profile: Profile | null }) {
-  const sug = AUDIENCES.find((a) => a.key === suggested);
+function AudienceStep({ onPick, profile }: { onPick: (a: Audience) => void; profile: Profile | null }) {
+  // Signed in with two customer groups: choose between those. Otherwise (signed out) choose from all four.
+  const options = profile && profile.audiences.length > 1 ? AUDIENCES.filter((a) => profile.audiences.includes(a.key)) : AUDIENCES;
   return (
     <div className="narrow">
-      <h1 className="title">Choose your customer type</h1>
-      {profile && sug && <div className="infobox">Signed in as <b>{profile.name}</b>. We have selected <b>{sug.title}</b> from your profile. You can choose a different type below.</div>}
-      {!profile && <p className="muted" style={{ marginTop: -16 }}>Have an account? <a href="/login?next=/book">Sign in</a> and we will select your customer type for you.</p>}
-      {AUDIENCES.map((a) => (
-        <button key={a.key} className={`choice${a.key === suggested ? ' selected' : ''}`} aria-pressed={a.key === suggested} onClick={() => onPick(a.key)}>
-          <b>{a.title}{a.key === suggested && <span className="badge Popular" style={{ marginLeft: 10, fontSize: 12 }}>From your profile</span>}</b><span>{a.blurb}</span>
-        </button>
+      <h1 className="title">{profile ? 'How are you booking?' : 'Choose your customer type'}</h1>
+      {profile && <div className="infobox">Signed in as <b>{profile.name}</b>. You are covered in more than one way, so choose which to book under.</div>}
+      {!profile && <p className="muted" style={{ marginTop: -16 }}>Have an account? <a href="/login?next=/book">Sign in</a> and we will choose your customer type for you.</p>}
+      {options.map((a) => (
+        <button key={a.key} className="choice" onClick={() => onPick(a.key)}><b>{a.title}</b><span>{a.blurb}</span></button>
       ))}
-      {sug && <button className="btn primary block" style={{ marginTop: 8 }} onClick={() => onPick(sug.key)}>Continue as {sug.title.toLowerCase()} ›</button>}
     </div>
   );
 }
@@ -422,7 +428,7 @@ function DetailsStep({ profile, cartId, product, family, audience, format, clini
   const [f, setF] = useState<Record<string, string>>(() => profile
     ? { title: profile.title, first: profile.first, last: profile.last, dob: profile.dob, sex: profile.sex, postcode: profile.postcode, address: profile.address, email: profile.email, email2: profile.email, phone: profile.phone, manual: '' }
     : pf({ title: SAMPLE.title, first: SAMPLE.first, last: SAMPLE.last, dob: SAMPLE.dob, sex: SAMPLE.sex, postcode: SAMPLE.postcode, address: SAMPLE.address, email: SAMPLE.email, email2: SAMPLE.email, phone: SAMPLE.phone, manual: '' }, { title: '', first: '', last: '', dob: '', sex: '', postcode: '', address: '', email: '', email2: '', phone: '', manual: '' }));
-  const [fund, setFund] = useState<Record<string, string>>(() => profile && profile.audience === audience
+  const [fund, setFund] = useState<Record<string, string>>(() => profile && profile.audiences.includes(audience)
     ? { insurer: profile.insurer ?? '', policy: profile.policy ?? '', authCode: '', membership: profile.membership ?? '', company: profile.company ?? '' }
     : pf({ insurer: SAMPLE.insurer, policy: SAMPLE.policy, authCode: SAMPLE.authCode, membership: SAMPLE.membership, company: SAMPLE.company }, { insurer: '', policy: '', authCode: '', membership: '', company: '' }));
   const [errors, setErrors] = useState<Record<string, boolean>>({});

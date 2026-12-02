@@ -81,9 +81,11 @@ export interface Profile {
   phone: string;
   postcode: string;
   address: string;
+  /** The customer types this customer belongs to (one in most cases; two means they choose when booking). */
+  audiences: Audience[];
   audience: Audience;
-  /** commercetools customer group key, or undefined for self-pay */
-  groupKey?: string;
+  /** commercetools customer group keys; empty for self-pay */
+  groupKeys: string[];
   insurer?: string;
   policy?: string;
   membership?: string;

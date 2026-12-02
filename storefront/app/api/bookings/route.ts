@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       // (a commercetools cart takes its group from the customer, so any other group would change the price).
       let customerId: string | undefined;
       const sid = await readSession((await cookies()).get(CUSTOMER_COOKIE)?.value);
-      if (sid) { const prof = await getProfile(sid).catch(() => null); if (prof && prof.groupKey === groupFor(audience)) customerId = prof.id; }
+      if (sid) { const prof = await getProfile(sid).catch(() => null); if (prof && prof.groupKeys.length === (groupFor(audience) ? 1 : 0) && prof.groupKeys[0] === groupFor(audience)) customerId = prof.id; }
       order = await createOrder(res.booking, endsAt, loc.type === 'remote' ? 'remote' : 'in-person', typeof b.cartId === 'string' ? b.cartId : undefined, customerId);
       res.booking.orderId = order.orderId;
     } catch (e) {
