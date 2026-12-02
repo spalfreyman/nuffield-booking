@@ -28,24 +28,33 @@ async function ct(method, path, body) {
 }
 
 export const PASSWORD = '123';
-// group: customer group key (null = self-pay). custom.audience is the customer type the storefront pre-selects.
+// groups: customer group keys ([] = self-pay; two groups = the customer chooses which plan to book under). custom.audience is the customer type the storefront pre-selects.
 export const CUSTOMERS = [
   { key: 'cust-jen-demo', email: 'jen@example.com', title: 'Ms', firstName: 'Jen', lastName: 'Demo', dob: '1990-05-12', sex: 'Female', phone: '07700 900101',
-    street: '12 Demo Street', city: 'London', postcode: 'EC1A 1BB', group: null, audience: 'public' },
+    street: '12 Demo Street', city: 'London', postcode: 'EC1A 1BB', groups: [], audience: 'public' },
   { key: 'cust-priya-shah', email: 'priya.shah@example.com', title: 'Mrs', firstName: 'Priya', lastName: 'Shah', dob: '1984-09-03', sex: 'Female', phone: '07700 900102',
-    street: '8 Clerkenwell Road', city: 'London', postcode: 'EC1M 5PA', group: 'cg-insurance', audience: 'insurance', insurer: 'Bupa', policy: 'BUP-4821907' },
+    street: '8 Clerkenwell Road', city: 'London', postcode: 'EC1M 5PA', groups: ['cg-insurance'], audience: 'insurance', insurer: 'Bupa', policy: 'BUP-4821907' },
   { key: 'cust-marcus-reed', email: 'marcus.reed@example.com', title: 'Mr', firstName: 'Marcus', lastName: 'Reed', dob: '1991-02-17', sex: 'Male', phone: '07700 900103',
-    street: '41 Oxford Road', city: 'Manchester', postcode: 'M1 5QA', group: 'cg-gym-member', audience: 'gym', membership: 'NH-558204' },
+    street: '41 Oxford Road', city: 'Manchester', postcode: 'M1 5QA', groups: ['cg-gym-member'], audience: 'gym', membership: 'NH-558204' },
   { key: 'cust-dana-whitfield', email: 'dana.whitfield@example.com', title: 'Dr', firstName: 'Dana', lastName: 'Whitfield', dob: '1979-11-25', sex: 'Female', phone: '07700 900104',
-    street: '3 Wellington Place', city: 'Leeds', postcode: 'LS1 4AP', group: 'cg-business', audience: 'business', company: 'ACME-LTD' },
+    street: '3 Wellington Place', city: 'Leeds', postcode: 'LS1 4AP', groups: ['cg-business'], audience: 'business', company: 'ACME-LTD' },
   { key: 'cust-helen-brooks', email: 'helen.brooks@example.com', title: 'Mrs', firstName: 'Helen', lastName: 'Brooks', dob: '1957-06-30', sex: 'Female', phone: '07700 900105',
-    street: '17 Montpellier Walk', city: 'Cheltenham', postcode: 'GL50 1SD', group: 'cg-insurance', audience: 'insurance', insurer: 'Aviva', policy: 'AVI-7730114' },
+    street: '17 Montpellier Walk', city: 'Cheltenham', postcode: 'GL50 1SD', groups: ['cg-insurance'], audience: 'insurance', insurer: 'Aviva', policy: 'AVI-7730114' },
+  { key: 'cust-tariq-hussain', email: 'tariq.hussain@example.com', title: 'Mr', firstName: 'Tariq', lastName: 'Hussain', dob: '1988-08-09', sex: 'Male', phone: '07700 900106',
+    street: '22 Park Row', city: 'Bristol', postcode: 'BS1 5LJ', groups: ['cg-gym-member', 'cg-insurance'], audience: 'gym,insurance', insurer: 'AXA Health', policy: 'AXA-3391025', membership: 'NH-771342' },
 ];
 
 const field = (name) => ({ name, label: { 'en-GB': name }, required: false, type: { name: 'String' }, inputHint: 'SingleLine' });
 const fieldsFor = (c) => Object.fromEntries(Object.entries({
   audience: c.audience, sexAtBirth: c.sex, insurer: c.insurer, policyNumber: c.policy, membershipNumber: c.membership, companyCode: c.company,
 }).filter(([, v]) => v));
+
+const ref = (key) => ({ typeId: 'customer-group', key });
+// one group uses the plain customerGroup; two or more use group assignments (commercetools allows only one of the two styles)
+const groupDraft = (c) => c.groups.length > 1 ? { customerGroupAssignments: c.groups.map((k) => ({ customerGroup: ref(k) })) } : c.groups.length === 1 ? { customerGroup: ref(c.groups[0]) } : {};
+const groupActions = (c) => c.groups.length > 1
+  ? [{ action: 'setCustomerGroup', customerGroup: null }, { action: 'setCustomerGroupAssignments', customerGroupAssignments: c.groups.map((k) => ({ customerGroup: ref(k) })) }]
+  : [{ action: 'setCustomerGroupAssignments', customerGroupAssignments: [] }, { action: 'setCustomerGroup', customerGroup: c.groups.length ? ref(c.groups[0]) : null }];
 
 if (process.argv[1] && process.argv[1].endsWith('ensure-customers.mjs')) {
   await auth();
@@ -64,7 +73,7 @@ if (process.argv[1] && process.argv[1].endsWith('ensure-customers.mjs')) {
     if (!existing) {
       const r = await ct('POST', '/customers', {
         key: c.key, email: c.email, password: PASSWORD, isEmailVerified: true, title: c.title, firstName: c.firstName, lastName: c.lastName, dateOfBirth: c.dob,
-        ...(c.group ? { customerGroup: { typeId: 'customer-group', key: c.group } } : {}),
+        ...groupDraft(c),
         addresses: [address], defaultBillingAddress: 0, defaultShippingAddress: 0,
         custom: { type: { typeId: 'type', key: 'nh-customer' }, fields: fieldsFor(c) },
       });
@@ -72,7 +81,7 @@ if (process.argv[1] && process.argv[1].endsWith('ensure-customers.mjs')) {
     } else {
       // keep profile fields in sync on re-runs (password is left alone)
       const actions = [
-        { action: 'setCustomerGroup', customerGroup: c.group ? { typeId: 'customer-group', key: c.group } : null },
+        ...groupActions(c),
         { action: 'setCustomType', type: { typeId: 'type', key: 'nh-customer' }, fields: fieldsFor(c) },
       ];
       const r = await ct('POST', `/customers/${existing.id}`, { version: existing.version, actions });

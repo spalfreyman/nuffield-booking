@@ -72,26 +72,18 @@ export default function KeepWarmButton() {
   const mins = until ? Math.max(0, Math.ceil((until - now) / 60000)) : 0;
   const failed = results?.filter((r) => !r.ok) ?? [];
 
+  const label = !until
+    ? 'keep warm 1 h'
+    : busy ? 'warming…'
+    : failed.length ? `⚠ ${failed.map((f) => f.name).join(', ')} not responding`
+    : results ? `warm until ${clock(until)} · stop` : 'starting…';
+  const title = !until
+    ? 'Pre-warm the Merchant Center app for 1 hour so a demo has no cold start. Keep this tab open.'
+    : `Connectors kept warm until ${clock(until)} (${mins} min left)${results && !failed.length ? `, slowest ${Math.max(...results.map((r) => r.ms))} ms` : ''}. Click to stop.${err ? ` ${err}` : ''}`;
+
   return (
-    <footer className="site-foot">
-      <div className="wrap" style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        {!until ? (
-          <>
-            <button className="btn" style={{ margin: 0 }} onClick={start}>Keep connectors live for 1 hour</button>
-            <span className="muted" style={{ fontSize: 13 }}>Pre-warms the Merchant Center app so a demo has no cold start. Keep this tab open.</span>
-          </>
-        ) : (
-          <>
-            <button className="btn" style={{ margin: 0 }} onClick={stop}>Stop keeping warm</button>
-            <span style={{ fontSize: 14 }} role="status">
-              {busy ? 'Warming…' : failed.length ? `⚠ ${failed.map((f) => f.name).join(', ')} not responding` : results ? '✓ Connectors warm' : 'Starting…'}
-              {' · '}live until {clock(until)} ({mins} min left)
-              {results && !failed.length && <span className="muted"> · slowest {Math.max(...results.map((r) => r.ms))} ms</span>}
-            </span>
-          </>
-        )}
-        {err && <span style={{ color: '#b3261e', fontSize: 13 }}>{err}</span>}
-      </div>
-    </footer>
+    <button type="button" className="kw" title={title} aria-label={title} onClick={until ? stop : start}>
+      {label}
+    </button>
   );
 }
